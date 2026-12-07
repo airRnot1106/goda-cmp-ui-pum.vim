@@ -2,6 +2,7 @@
 " UI; reaches the core through goda_cmp#_* receivers.
 
 let s:selected_ref = ''
+let s:shown_seq = -1
 
 " The autocmds are set when the UI is first used.
 function! s:setup() abort
@@ -43,12 +44,37 @@ function! goda_cmp#ui#pum#show(r) abort
   let s:selected_ref = ''
   " pum.vim inserts the item in a terminal itself.
   let mode = a:r.mode ==# 't' ? 't' : mode()
+  let prev = a:r.seq == s:shown_seq && goda_cmp#ui#pum#visible()
+        \ && exists('*pum#complete_info') ? pum#complete_info() : {}
+  let s:shown_seq = a:r.seq
   call pum#open(a:r.col, a:r.items, mode, get(a:r, 'insert', v:false))
+  if get(prev, 'selected', -1) >= 0 && prev.inserted ==# ''
+    call s:reselect(prev)
+  endif
   if get(a:r, 'manual', v:false) && mode ==# 't' && exists('*pum#_inc_skip_complete')
     " As ddc-ui-pum: the change pum.vim makes next is its own.
     call pum#_inc_skip_complete()
   endif
   return 1
+endfunction
+
+" pum#open() forgets the selection.
+function! s:reselect(prev) abort
+  let info = pum#complete_info()
+  if info.selected == a:prev.selected
+    return
+  endif
+  " goda-cmp.vim gives an item another user_data in every list.
+  let Identity = {_, v -> [v.word, get(v, 'abbr', ''), get(v, 'kind', ''), get(v, 'menu', '')]}
+  let before = map(a:prev.items[: a:prev.selected], Identity)
+  let look = before[-1]
+  let looks = map(copy(info.items), Identity)
+  let found = filter(range(len(looks)), {_, i -> looks[i] ==# look})
+  if empty(found)
+    return
+  endif
+  let delta = get(found, count(before, look) - 1, found[-1]) - info.selected
+  call pum#map#select_relative(pum#_get().reversed ? -delta : delta)
 endfunction
 
 function! goda_cmp#ui#pum#visible() abort
@@ -60,6 +86,16 @@ function! goda_cmp#ui#pum#hide() abort
   if exists('*pum#visible') && pum#visible()
     call pum#close()
   endif
+endfunction
+
+" pum#close() accepts the item inserted, so the popup stays open for a request
+" no longer wanted.
+function! goda_cmp#ui#pum#hide_for(r) abort
+  if !goda_cmp#_fresh(a:r)
+    return 0
+  endif
+  call goda_cmp#ui#pum#hide()
+  return 1
 endfunction
 
 " Did pum.vim change the text itself (inserting the selected item)?

@@ -61,6 +61,18 @@ func (ui) Hide(ctx context.Context, h sdk.Host) error {
 	return err
 }
 
+func (ui) HideFor(ctx context.Context, h sdk.Host, c *cmp.Context) (bool, error) {
+	v, err := h.Call(ctx, "goda_cmp#ui#pum#hide_for", map[string]any{
+		"seq":  c.Seq,
+		"tick": c.Tick,
+		"mode": c.Mode,
+	})
+	if err != nil {
+		return false, err
+	}
+	return truthy(v), nil
+}
+
 // SkipCompletion asks pum.vim whether the change was its own (inserting
 // the selected item).
 func (ui) SkipCompletion(ctx context.Context, h sdk.Host, _ *cmp.Context) (bool, error) {
